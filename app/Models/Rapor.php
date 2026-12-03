@@ -14,7 +14,17 @@ class Rapor extends Model
 
     protected $table = 'rapor';
 
-    protected $fillable = ['slug', 'kelas', 'semester', 'tahun_ajaran', 'id_siswa', 'wali_id', 'nilai'];
+    protected $fillable = ['slug', 'kelas', 'semester', 'tahun_ajaran', 'id_siswa', 'wali_id', 'nilai', 'is_validated'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_validated' => 'boolean',
+        ];
+    }
 
     public function wali(): BelongsTo
     {

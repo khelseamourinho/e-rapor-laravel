@@ -13,6 +13,7 @@ class GuruSeeder extends Seeder
      */
     public function run(): void
     {
+        // 6 guru aktif tetap untuk masing-masing Kelas 1 s.d. 6, plus 1 guru nonaktif.
         $dataGuru = [
             [
                 'name' => 'Budi Santoso, S.Pd.',
@@ -35,6 +36,16 @@ class GuruSeeder extends Seeder
                 'status' => true,
             ],
             [
+                'name' => 'Hendra Wijaya, S.Pd.',
+                'nip' => '198906102016031004',
+                'status' => true,
+            ],
+            [
+                'name' => 'Dewi Lestari, M.Pd.',
+                'nip' => '199103202019022006',
+                'status' => true,
+            ],
+            [
                 'name' => 'Dedi Kurniawan, S.Pd.',
                 'nip' => '199302282022211002',
                 'status' => false,
@@ -42,7 +53,7 @@ class GuruSeeder extends Seeder
         ];
 
         foreach ($dataGuru as $item) {
-            // Buat akun user dulu agar guru bisa login menggunakan NIP.
+            // Buat akun user dulu agar guru bisa login memakai NIP.
             $user = User::create([
                 'username' => $item['nip'],
                 'name' => $item['name'],

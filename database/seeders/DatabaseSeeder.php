@@ -2,9 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Guru;
-use App\Models\Rapor;
-use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -28,13 +25,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             GuruSeeder::class,
             SiswaSeeder::class,
+            RaporSeeder::class,
         ]);
-
-        Rapor::factory()
-            ->recycle(Guru::all())
-            ->recycle(Siswa::all())
-            ->count(12)
-            ->lulusSd()
-            ->create();
     }
 }

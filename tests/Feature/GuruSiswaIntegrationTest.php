@@ -36,10 +36,10 @@ class GuruSiswaIntegrationTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertDatabaseCount('users', 11);
-        $this->assertDatabaseCount('gurus', 5);
-        $this->assertDatabaseCount('siswas', 5);
-        $this->assertDatabaseCount('rapor', 12);
+        $this->assertDatabaseCount('users', 39);
+        $this->assertDatabaseCount('gurus', 7);
+        $this->assertDatabaseCount('siswas', 31);
+        $this->assertDatabaseCount('rapor', 180);
 
         $this->assertTrue(Auth::attempt(['username' => 'admin', 'password' => 'password']));
         $this->assertTrue(Auth::user()->isAdmin());
@@ -55,17 +55,50 @@ class GuruSiswaIntegrationTest extends TestCase
         $this->assertNotNull(Auth::user()->siswa);
     }
 
+    public function test_seeded_rapor_has_consistent_wali_per_kelas_and_student_history(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        // Siswa pertama adalah angkatan Kelas 6 dengan riwayat lengkap Kelas 1 s.d. 6.
+        $siswaKelas6 = Siswa::where('nisn', '0081234501')->firstOrFail();
+        $raporSiswa6 = Rapor::where('id_siswa', $siswaKelas6->id_siswa)->get();
+        $this->assertCount(11, $raporSiswa6);
+        $this->assertSame(6, $raporSiswa6->pluck('wali_id')->unique()->count());
+        $this->assertTrue($raporSiswa6->where('tahun_ajaran', '2025/2026')->every(fn (Rapor $rapor): bool => $rapor->is_validated));
+        $this->assertTrue($raporSiswa6->where('tahun_ajaran', '2026/2027')->every(fn (Rapor $rapor): bool => ! $rapor->is_validated && $rapor->semester === 'Ganjil'));
+
+        // Siswa kelompok terakhir adalah Kelas 1 dengan 1 rapor tahun ajaran aktif.
+        $siswaKelas1 = Siswa::where('nisn', '0081234526')->firstOrFail();
+        $raporSiswa1 = Rapor::where('id_siswa', $siswaKelas1->id_siswa)->get();
+        $this->assertCount(1, $raporSiswa1);
+        $this->assertSame('2026/2027', $raporSiswa1->first()->tahun_ajaran);
+        $this->assertSame('1', $raporSiswa1->first()->kelas);
+
+        // Pada tahun ajaran aktif, setiap kelas (1..6) punya 5 siswa dan wali kelas yang berbeda.
+        $raporAktif = Rapor::where('tahun_ajaran', '2026/2027')->get();
+        $this->assertCount(30, $raporAktif);
+        $this->assertSame(6, $raporAktif->pluck('wali_id')->unique()->count());
+
+        for ($kelas = 1; $kelas <= 6; $kelas++) {
+            $perKelas = $raporAktif->where('kelas', (string) $kelas);
+            $this->assertCount(5, $perKelas);
+            $this->assertSame(1, $perKelas->pluck('wali_id')->unique()->count());
+        }
+    }
+
     public function test_rapor_pages_render_with_wali_and_siswa_names(): void
     {
         $this->seed(DatabaseSeeder::class);
         $rapor = Rapor::firstOrFail();
 
-        $this->get('/daftar_rapor')
+        $this->actingAs($rapor->siswa->user)
+            ->get('/daftar_rapor')
             ->assertStatus(200)
             ->assertSee($rapor->wali->user->name)
             ->assertSee($rapor->siswa->user->name);
 
-        $this->get('/rapor/'.$rapor->slug)
+        $this->actingAs($rapor->siswa->user)
+            ->get('/rapor/'.$rapor->slug)
             ->assertStatus(200)
             ->assertSee($rapor->wali->user->name)
             ->assertSee($rapor->siswa->user->name);

@@ -1,39 +1,49 @@
 <?php
 
-use Illuminate\Support\Arr;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\RaporController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
-use App\Models\Post;
-use App\Models\Rapor;
 
-Route::get('/', function () {
-    return view('home', ['title' => 'Home']);
+Route::get('/', [AuthController::class, 'index'])->name('home');
+
+// Rute autentikasi untuk tamu dan user yang sudah login.
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.proses');
 });
 
-Route::get('/kelola_rapor', function () {
-    return view('kelola_rapor', ['title' => 'Kelola Rapor']);
+Route::post('/logout', [AuthController::class, 'logout'])
+    ->middleware('auth')
+    ->name('logout');
+
+// Halaman khusus siswa: daftar rapor milik sendiri.
+Route::middleware(['auth', 'role:siswa'])->group(function (): void {
+    Route::get('/daftar_rapor', [RaporController::class, 'daftarRapor'])->name('daftar_rapor');
 });
 
-Route::get('/daftar_rapor', function () {
-    $daftar_rapor = Rapor::all();
-    // $daftar_rapor = Rapor::with(['wali'])->latest()->get();
-    return view('daftar_rapor', ['title' => 'Daftar Rapor', 'daftar_rapor' => $daftar_rapor ]);
-
-// //    $daftar_rapor = Rapor::all()
-//     return view('daftar_rapor', ['title' => 'Daftar Rapor', 'daftar_rapor' => Rapor::all() ]);
+// Detail rapor: bisa dibuka siswa pemilik rapor dan guru.
+Route::middleware(['auth', 'role:siswa,guru'])->group(function (): void {
+    Route::get('/rapor/{rapor:slug}', [RaporController::class, 'show'])->name('rapor.show');
 });
 
-Route::get('/rapor/{rapor:slug}', function (Rapor $rapor) {
-    // $rapor = Rapor::latest()->get();
-
-    return view('rapor', ['title' => 'Detail Rapor', 'rapor' => $rapor]);
+// Halaman khusus guru: kelola rapor siswa perwalian.
+Route::middleware(['auth', 'role:guru'])->group(function (): void {
+    Route::get('/kelola_rapor', [RaporController::class, 'kelolaRapor'])->name('kelola_rapor.index');
+    Route::post('/kelola_rapor', [RaporController::class, 'store'])->name('kelola_rapor.store');
+    Route::put('/kelola_rapor/{rapor}/nilai', [RaporController::class, 'updateNilai'])->name('kelola_rapor.update_nilai');
+    Route::post('/kelola_rapor/{rapor}/validasi', [RaporController::class, 'validasi'])->name('kelola_rapor.validasi');
+    Route::delete('/kelola_rapor/{rapor}', [RaporController::class, 'destroy'])->name('kelola_rapor.destroy');
 });
 
-// Route::get('/rapor/{slug}', function ($slug) {
-//     $rapor = Rapor::where('slug', $slug)->firstOrFail();
+// Halaman khusus admin: kelola data user dan penempatan rapor.
+Route::middleware(['auth', 'role:admin'])->group(function (): void {
+    Route::get('/kelola_user', [UserController::class, 'index'])->name('kelola_user.index');
+    Route::post('/kelola_user', [UserController::class, 'store'])->name('kelola_user.store');
+    Route::put('/kelola_user/{user}', [UserController::class, 'update'])->name('kelola_user.update');
+    Route::delete('/kelola_user/{user}', [UserController::class, 'destroy'])->name('kelola_user.destroy');
 
-//     return view('rapor', ['title' => 'Rapor', 'rapor' => $rapor]);
-// });
-
-Route::get('/app', function () {
-    return view('app');
+    Route::get('/kelola_penempatan', [RaporController::class, 'kelolaPenempatan'])->name('kelola_penempatan.index');
+    Route::post('/kelola_penempatan', [RaporController::class, 'storePenempatan'])->name('kelola_penempatan.store');
+    Route::put('/kelola_penempatan/{rapor}', [RaporController::class, 'updatePenempatan'])->name('kelola_penempatan.update');
 });

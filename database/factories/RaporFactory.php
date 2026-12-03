@@ -34,6 +34,7 @@ class RaporFactory extends Factory
             'wali_id' => Guru::factory(),
             'semester' => $semester,
             'nilai' => fake()->numberBetween(75, 98),
+            'is_validated' => false,
         ];
     }
 
