@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Guru;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class GuruSeeder extends Seeder
@@ -13,48 +13,48 @@ class GuruSeeder extends Seeder
      */
     public function run(): void
     {
-        $data_guru = [
+        $dataGuru = [
             [
-                'name'       => 'Budi Santoso, S.Pd.',
-                'nip'        => '198504122010011005', // 18 digit
-                'nuptk'      => '1744763664200012',   // 16 digit
-                'status'     => true,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'name' => 'Budi Santoso, S.Pd.',
+                'nip' => '198504122010011005',
+                'status' => true,
             ],
             [
-                'name'       => 'Siti Aminah, M.Pd.',
-                'nip'        => '198809232014022003', // 18 digit
-                'nuptk'      => '1255766667300045',   // 16 digit
-                'status'     => true,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'name' => 'Siti Aminah, M.Pd.',
+                'nip' => '198809232014022003',
+                'status' => true,
             ],
             [
-                'name'       => 'Ahmad Fauzi, S.Kom.',
-                'nip'        => '199011152019031008', // 18 digit
-                'nuptk'      => '1447768669130021',   // 16 digit
-                'status'     => true,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'name' => 'Ahmad Fauzi, S.Kom.',
+                'nip' => '199011152019031008',
+                'status' => true,
             ],
             [
-                'name'       => 'Rina Marlina, S.Si.',
-                'nip'        => '198207182008012011', // 18 digit
-                'nuptk'      => '1050760661300088',   // 16 digit
-                'status'     => true,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'name' => 'Rina Marlina, S.Si.',
+                'nip' => '198207182008012011',
+                'status' => true,
             ],
             [
-                'name'       => 'Dedi Kurniawan, S.Pd.',
-                'nip'        => '199302282022211002', // 18 digit (format PPPK)
-                'nuptk'      => '1560771672130034',   // 16 digit
-                'status'     => false,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'name' => 'Dedi Kurniawan, S.Pd.',
+                'nip' => '199302282022211002',
+                'status' => false,
             ],
         ];
-        Guru::insert($data_guru);
+
+        foreach ($dataGuru as $item) {
+            // Buat akun user dulu agar guru bisa login menggunakan NIP.
+            $user = User::create([
+                'username' => $item['nip'],
+                'name' => $item['name'],
+                'role' => 'guru',
+                'password' => 'password',
+            ]);
+
+            Guru::create([
+                'user_id' => $user->id,
+                'nip' => $item['nip'],
+                'status' => $item['status'],
+            ]);
+        }
     }
 }

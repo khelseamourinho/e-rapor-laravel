@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Guru;
 use App\Models\Rapor;
-use App\Models\User;
+use App\Models\Siswa;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Str;
@@ -27,11 +27,11 @@ class RaporFactory extends Factory
         $tahunAkhir = $tahunAwal + 1;
 
         return [
-            'slug' => Str::slug("rapor-kelas-{$kelas}-semester-{$semester}-" . fake()->unique()->numerify('###')),
+            'slug' => Str::slug("rapor-kelas-{$kelas}-semester-{$semester}-".fake()->unique()->numerify('###')),
             'tahun_ajaran' => "{$tahunAwal}/{$tahunAkhir}",
             'kelas' => $kelas,
-            'id_siswa' => fake()->randomNumber(3),
-            'wali_id' => Guru::factory(), 
+            'id_siswa' => Siswa::factory(),
+            'wali_id' => Guru::factory(),
             'semester' => $semester,
             'nilai' => fake()->numberBetween(75, 98),
         ];
@@ -52,7 +52,7 @@ class RaporFactory extends Factory
 
             foreach (['Ganjil', 'Genap'] as $semester) {
                 $urutanRapor[] = [
-                    'slug' => Str::slug("rapor-kelas-{$kelas}-semester-{$semester}-{$tahun1}-{$tahun2}"),
+                    'slug' => Str::slug("rapor-kelas-{$kelas}-semester-{$semester}-{$tahun1}-{$tahun2}-".fake()->unique()->numerify('###')),
                     'tahun_ajaran' => $tahunAjaran,
                     'kelas' => $kelas,
                     'wali_id' => $waliId,

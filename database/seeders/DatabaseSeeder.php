@@ -4,8 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\Guru;
 use App\Models\Rapor;
+use App\Models\Siswa;
 use App\Models\User;
-use Database\Seeders\GuruSeeder;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -18,16 +18,23 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        User::create([
+            'username' => 'admin',
+            'name' => 'Administrator',
+            'role' => 'admin',
+            'password' => 'password',
+        ]);
 
-        // User::factory()->create([
-        //     'name' => 'Test User',
-        //     'email' => 'test@example.com',
-        // ]);
-        $this->call([GuruSeeder::class]);
-        
-        Rapor::factory()->recycle(
-            Guru::all()
-        )->count(12)->lulusSd()->create();
+        $this->call([
+            GuruSeeder::class,
+            SiswaSeeder::class,
+        ]);
+
+        Rapor::factory()
+            ->recycle(Guru::all())
+            ->recycle(Siswa::all())
+            ->count(12)
+            ->lulusSd()
+            ->create();
     }
 }

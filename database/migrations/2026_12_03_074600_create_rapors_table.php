@@ -16,11 +16,14 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->string('tahun_ajaran');
             $table->string('kelas');
-            $table->integer('id_siswa');
+            $table->foreignId('id_siswa')->constrained(
+                table: 'siswas',
+                column: 'id_siswa'
+            )->cascadeOnDelete();
             $table->foreignId('wali_id')->constrained(
                 table: 'gurus',
                 column: 'id_guru'
-            );
+            )->cascadeOnDelete();
             $table->string('semester');
             $table->float('nilai');
             $table->timestamps();
@@ -32,6 +35,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('rapors');
+        Schema::dropIfExists('rapor');
     }
 };

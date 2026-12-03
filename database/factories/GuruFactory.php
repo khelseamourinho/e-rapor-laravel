@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Models\Rapor;
 use App\Models\Guru;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,11 +18,14 @@ class GuruFactory extends Factory
      */
     public function definition(): array
     {
+        $nip = fake()->unique()->numerify('198###############');
+
         return [
-            'name' => fake()->name(),
-            'nip'     => fake()->unique()->numerify('198###############'), // 18 digit
-            'nuptk'   => fake()->unique()->numerify('1#################'), // 16 digit
-            'status'  => true,
+            'user_id' => User::factory()->guru()->state([
+                'username' => $nip,
+            ]),
+            'nip' => $nip,
+            'status' => true,
         ];
     }
 }
