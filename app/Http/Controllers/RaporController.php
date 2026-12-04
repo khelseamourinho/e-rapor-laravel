@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class RaporController extends Controller
@@ -85,20 +86,62 @@ class RaporController extends Controller
                 ->map(fn ($perKelas) => $perKelas->groupBy('id_siswa'))
             );
 
-        // Siapkan daftar kelas dan siswa perwalian per tahun ajaran dari data rapor milik guru.
-        $perwalianPerTahun = $raporPerTahun->map(
-            fn ($perKelas) => $perKelas->map(
-                fn ($perSiswa) => $perSiswa
-                    ->map(fn ($raporSiswa) => $raporSiswa->first()?->siswa)
-                    ->filter()
-                    ->values()
-            )
-        );
-
         return view('kelola_rapor', [
             'title' => 'Kelola Rapor',
             'rapor_per_tahun' => $raporPerTahun,
-            'perwalian_per_tahun' => $perwalianPerTahun,
+            'kelas_default' => (string) ($daftarRapor->first()?->kelas ?? ''),
+        ]);
+    }
+
+    /**
+     * Tampilkan halaman form tambah tahun ajaran baru atau tambah rapor siswa.
+     */
+    public function create(Request $request): View
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $guru = $user->guru;
+
+        if (! $guru) {
+            abort(403, 'Profil guru tidak ditemukan.');
+        }
+
+        $modeBaru = $request->string('mode')->toString() === 'baru';
+        $tahunAjaran = $modeBaru ? '' : $request->string('tahun_ajaran')->trim()->toString();
+
+        $daftarRaporGuru = Rapor::where('wali_id', $guru->id_guru)
+            ->orderByDesc('tahun_ajaran')
+            ->get();
+
+        $kelasDefault = (string) ($daftarRaporGuru->first()?->kelas ?? '');
+        $kelasPerwalian = $tahunAjaran !== ''
+            ? $daftarRaporGuru->where('tahun_ajaran', $tahunAjaran)->pluck('kelas')->unique()->values()
+            : collect();
+
+        // Hanya ambil siswa yang berstatus aktif.
+        $daftarSiswaAktif = Siswa::where('status', true)->orderBy('nisn')->get();
+
+        // Jika menambah rapor pada tahun ajaran yang sudah ada, kecualikan siswa yang sudah diwalikan guru lain.
+        if ($tahunAjaran !== '') {
+            $idTerpakai = Rapor::where('tahun_ajaran', $tahunAjaran)
+                ->where('wali_id', '!=', $guru->id_guru)
+                ->pluck('id_siswa')
+                ->unique()
+                ->all();
+
+            $daftarSiswaAktif = $daftarSiswaAktif
+                ->reject(fn (Siswa $siswa): bool => in_array($siswa->id_siswa, $idTerpakai, true))
+                ->values();
+        }
+
+        return view('kelola_rapor_tambah', [
+            'title' => $modeBaru || $tahunAjaran === '' ? 'Tambah Tahun Ajaran Baru' : 'Tambah Rapor',
+            'mode_baru' => $modeBaru || $tahunAjaran === '',
+            'tahun_ajaran' => $tahunAjaran,
+            'kelas_default' => $kelasDefault,
+            'kelas_perwalian' => $kelasPerwalian,
+            'daftar_siswa' => $daftarSiswaAktif,
+            'daftar_mapel' => Rapor::DAFTAR_MAPEL,
         ]);
     }
 
@@ -116,11 +159,11 @@ class RaporController extends Controller
         }
 
         $data = $request->validate([
-            'id_siswa' => ['required', 'exists:siswas,id_siswa'],
+            'id_siswa' => ['required', Rule::exists('siswas', 'id_siswa')->where('status', true)],
             'tahun_ajaran' => ['required', 'string', 'max:20'],
             'kelas' => ['required', 'string', 'max:20'],
             'semester' => ['required', 'in:Ganjil,Genap'],
-            'nilai' => ['required', 'numeric', 'min:0', 'max:100'],
+            ...$this->aturanValidasiNilai(),
         ]);
 
         // Pastikan satu kelas pada tahun ajaran yang sama hanya diwalikan satu guru.
@@ -134,16 +177,18 @@ class RaporController extends Controller
                 ->withInput();
         }
 
-        // Pastikan siswa memang terdaftar di bawah perwalian guru pada tahun ajaran dan kelas ini.
-        $adalahSiswaPerwalian = Rapor::where('wali_id', $guru->id_guru)
-            ->where('tahun_ajaran', $data['tahun_ajaran'])
-            ->where('kelas', $data['kelas'])
+        // Pastikan siswa belum terdaftar pada kelas atau wali kelas lain di tahun ajaran yang sama.
+        $terdaftarDiKelasLain = Rapor::where('tahun_ajaran', $data['tahun_ajaran'])
             ->where('id_siswa', $data['id_siswa'])
+            ->where(function ($query) use ($guru, $data): void {
+                $query->where('wali_id', '!=', $guru->id_guru)
+                    ->orWhere('kelas', '!=', $data['kelas']);
+            })
             ->exists();
 
-        if (! $adalahSiswaPerwalian) {
+        if ($terdaftarDiKelasLain) {
             return back()
-                ->withErrors(['id_siswa' => 'Anda hanya dapat menambah rapor untuk siswa perwalian Anda pada tahun ajaran dan kelas tersebut.'])
+                ->withErrors(['id_siswa' => 'Siswa ini sudah terdaftar pada kelas lain di tahun ajaran tersebut.'])
                 ->withInput();
         }
 
@@ -154,6 +199,7 @@ class RaporController extends Controller
                 ->withInput();
         }
 
+        $data['nilai'] = Rapor::susunNilai($data['nilai']);
         $data['wali_id'] = $guru->id_guru;
         $data['is_validated'] = false;
         $data['slug'] = $this->buatSlugRapor($data['kelas'], $data['semester'], $data['tahun_ajaran']);
@@ -163,6 +209,23 @@ class RaporController extends Controller
         return redirect()
             ->route('kelola_rapor.index')
             ->with('success', 'Data rapor berhasil ditambahkan.');
+    }
+
+    /**
+     * Tampilkan halaman edit nilai rapor per mata pelajaran untuk guru wali kelas.
+     */
+    public function editNilai(Rapor $rapor): View
+    {
+        $this->pastikanWaliKelas($rapor);
+
+        if ($rapor->is_validated) {
+            abort(403, 'Rapor sudah divalidasi dan nilai tidak dapat diubah.');
+        }
+
+        return view('kelola_rapor_edit_nilai', [
+            'title' => 'Edit Nilai Rapor',
+            'rapor' => $rapor,
+        ]);
     }
 
     /**
@@ -176,12 +239,10 @@ class RaporController extends Controller
             abort(403, 'Rapor sudah divalidasi dan nilai tidak dapat diubah.');
         }
 
-        $data = $request->validate([
-            'nilai' => ['required', 'numeric', 'min:0', 'max:100'],
-        ]);
+        $data = $request->validate($this->aturanValidasiNilai());
 
         $rapor->update([
-            'nilai' => $data['nilai'],
+            'nilai' => Rapor::susunNilai($data['nilai']),
         ]);
 
         return redirect()
@@ -226,17 +287,35 @@ class RaporController extends Controller
     /**
      * Tampilkan halaman kelola penempatan rapor khusus admin.
      */
-    public function kelolaPenempatan(): View
+    public function kelolaPenempatan(Request $request): View
     {
+        $tahunAjaran = $request->string('tahun_ajaran')->trim()->toString();
+        $kelas = $request->string('kelas')->trim()->toString();
+
+        $daftarRapor = Rapor::query()
+            ->when($tahunAjaran !== '', fn ($query) => $query->where('tahun_ajaran', $tahunAjaran))
+            ->when($kelas !== '', fn ($query) => $query->where('kelas', $kelas))
+            ->orderByDesc('tahun_ajaran')
+            ->orderBy('kelas')
+            ->orderBy('id_siswa')
+            ->orderBy('semester')
+            ->paginate(20)
+            ->withQueryString();
+
+        $daftarTahunAjaran = Rapor::query()
+            ->select('tahun_ajaran')
+            ->distinct()
+            ->orderByDesc('tahun_ajaran')
+            ->pluck('tahun_ajaran');
+
         return view('kelola_penempatan', [
             'title' => 'Penempatan Rapor',
-            'daftar_rapor' => Rapor::orderByDesc('tahun_ajaran')
-                ->orderBy('kelas')
-                ->orderBy('id_siswa')
-                ->orderBy('semester')
-                ->get(),
-            'daftar_siswa' => Siswa::where('status', true)->get(),
-            'daftar_guru' => Guru::where('status', true)->get(),
+            'daftar_rapor' => $daftarRapor,
+            'daftar_tahun_ajaran' => $daftarTahunAjaran,
+            'filter_tahun_ajaran' => $tahunAjaran,
+            'filter_kelas' => $kelas,
+            'daftar_siswa' => Siswa::where('status', true)->orderBy('nisn')->get(),
+            'daftar_guru' => Guru::where('status', true)->orderBy('nip')->get(),
         ]);
     }
 
@@ -246,12 +325,12 @@ class RaporController extends Controller
     public function storePenempatan(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'id_siswa' => ['required', 'exists:siswas,id_siswa'],
-            'wali_id' => ['required', 'exists:gurus,id_guru'],
+            'id_siswa' => ['required', Rule::exists('siswas', 'id_siswa')->where('status', true)],
+            'wali_id' => ['required', Rule::exists('gurus', 'id_guru')->where('status', true)],
             'tahun_ajaran' => ['required', 'string', 'max:20'],
             'kelas' => ['required', 'string', 'max:20'],
             'semester' => ['required', 'in:Ganjil,Genap'],
-            'nilai' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'nilai' => ['nullable', 'array'],
             'ganti_wali' => ['nullable', 'boolean'],
         ]);
 
@@ -289,7 +368,9 @@ class RaporController extends Controller
                 'tahun_ajaran' => $data['tahun_ajaran'],
                 'kelas' => $data['kelas'],
                 'semester' => $data['semester'],
-                'nilai' => $data['nilai'] ?? 0,
+                'nilai' => is_array($data['nilai'] ?? null)
+                    ? Rapor::susunNilai($data['nilai'])
+                    : Rapor::nilaiDefault(0),
                 'is_validated' => false,
             ]);
         });
@@ -357,6 +438,24 @@ class RaporController extends Controller
             ->where('semester', $semester)
             ->when($kecualiId !== null, fn ($query) => $query->where('id', '!=', $kecualiId))
             ->exists();
+    }
+
+    /**
+     * Susun aturan validasi untuk seluruh mata pelajaran tetap.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function aturanValidasiNilai(): array
+    {
+        $aturan = [
+            'nilai' => ['required', 'array'],
+        ];
+
+        foreach (array_keys(Rapor::DAFTAR_MAPEL) as $kode) {
+            $aturan["nilai.{$kode}"] = ['required', 'numeric', 'min:0', 'max:100'];
+        }
+
+        return $aturan;
     }
 
     /**

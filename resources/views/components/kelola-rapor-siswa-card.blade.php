@@ -28,37 +28,32 @@
                     @endif
                 </div>
 
-                @if ($rapor->is_validated)
-                    <div class="text-sm text-gray-700">
-                        Nilai: <span class="font-bold text-gray-900">{{ $rapor->nilai }}</span>
+                <div class="space-y-1 text-xs text-gray-700">
+                    @foreach ($rapor->daftarNilai() as $item)
+                        <div class="flex items-center justify-between border-b border-gray-200/70 pb-1">
+                            <span>{{ $loop->iteration }}. {{ $item['nama'] }}</span>
+                            <span class="font-semibold text-gray-900">{{ $item['nilai'] }}</span>
+                        </div>
+                    @endforeach
+                    <div class="flex items-center justify-between pt-1 font-semibold text-gray-800">
+                        <span>Rata-rata</span>
+                        <span>{{ $rapor->rataRataNilai() }}</span>
                     </div>
+                </div>
+
+                @if ($rapor->is_validated)
                     <div class="flex items-center justify-end pt-1">
                         <a href="{{ route('rapor.show', $rapor->slug) }}" class="text-xs font-medium text-blue-600 hover:underline">
                             Detail Rapor
                         </a>
                     </div>
                 @else
-                    <form method="POST" action="{{ route('kelola_rapor.update_nilai', $rapor) }}" class="flex items-center gap-2">
-                        @csrf
-                        @method('PUT')
-                        <label for="nilai-{{ $rapor->id }}" class="text-xs text-gray-600">Nilai:</label>
-                        <input id="nilai-{{ $rapor->id }}"
-                               name="nilai"
-                               type="number"
-                               step="0.01"
-                               min="0"
-                               max="100"
-                               value="{{ $rapor->nilai }}"
-                               required
-                               class="w-24 rounded border border-gray-300 bg-white px-2 py-1 text-sm">
-                        <button type="submit"
-                                class="rounded bg-[#0057e7] px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 cursor-pointer">
-                            Simpan Nilai
-                        </button>
-                    </form>
-
-                    <div class="flex items-center justify-between pt-1 border-t border-gray-200">
+                    <div class="flex items-center justify-between pt-2 border-t border-gray-200">
                         <div class="flex items-center gap-3">
+                            <a href="{{ route('kelola_rapor.edit_nilai', $rapor) }}"
+                               class="rounded bg-[#0057e7] px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700">
+                                Edit Nilai
+                            </a>
                             <a href="{{ route('rapor.show', $rapor->slug) }}" class="text-xs font-medium text-blue-600 hover:underline">
                                 Detail
                             </a>

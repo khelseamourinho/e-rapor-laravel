@@ -118,48 +118,45 @@ class AuthAndRoleAccessTest extends TestCase
         $this->actingAs($siswaA->user)->get('/rapor/'.$raporB->slug)->assertForbidden();
     }
 
-    public function test_guru_can_create_and_delete_rapor(): void
+    public function test_guru_can_create_new_tahun_ajaran_and_delete_rapor(): void
     {
         $guru = Guru::factory()->create();
         $guruLain = Guru::factory()->create();
         $siswa = Siswa::factory()->create();
 
-        // Admin lebih dulu menempatkan siswa pada kelas perwalian guru di Semester Ganjil.
-        Rapor::factory()->create([
-            'id_siswa' => $siswa->id_siswa,
-            'wali_id' => $guru->id_guru,
-            'tahun_ajaran' => '2026/2027',
-            'kelas' => '6',
-            'semester' => 'Ganjil',
-        ]);
-
+        // Guru bisa membuat tahun ajaran baru dan memilih siswa untuk kelasnya.
         // Meski wali_id dikirim berbeda, backend tetap mengunci wali_id ke guru yang login.
+        $this->actingAs($guru->user)
+            ->get('/kelola_rapor/tambah?mode=baru')
+            ->assertOk()
+            ->assertSee($siswa->user->name);
+
         $this->actingAs($guru->user)
             ->post('/kelola_rapor', [
                 'id_siswa' => $siswa->id_siswa,
                 'wali_id' => $guruLain->id_guru,
-                'tahun_ajaran' => '2026/2027',
+                'tahun_ajaran' => '2027/2028',
                 'kelas' => '6',
-                'semester' => 'Genap',
-                'nilai' => 92,
+                'semester' => 'Ganjil',
+                'nilai' => Rapor::nilaiDefault(92),
             ])
             ->assertRedirect('/kelola_rapor');
 
-        $raporGenap = Rapor::where('id_siswa', $siswa->id_siswa)
-            ->where('tahun_ajaran', '2026/2027')
+        $rapor = Rapor::where('id_siswa', $siswa->id_siswa)
+            ->where('tahun_ajaran', '2027/2028')
             ->where('kelas', '6')
-            ->where('semester', 'Genap')
+            ->where('semester', 'Ganjil')
             ->firstOrFail();
 
-        $this->assertSame($siswa->id_siswa, $raporGenap->id_siswa);
-        $this->assertSame($guru->id_guru, $raporGenap->wali_id);
-        $this->assertFalse($raporGenap->is_validated);
+        $this->assertSame($siswa->id_siswa, $rapor->id_siswa);
+        $this->assertSame($guru->id_guru, $rapor->wali_id);
+        $this->assertFalse($rapor->is_validated);
 
         $this->actingAs($guru->user)
-            ->delete('/kelola_rapor/'.$raporGenap->id)
+            ->delete('/kelola_rapor/'.$rapor->id)
             ->assertRedirect('/kelola_rapor');
 
-        $this->assertDatabaseMissing('rapor', ['id' => $raporGenap->id]);
+        $this->assertDatabaseMissing('rapor', ['id' => $rapor->id]);
     }
 
     public function test_guru_only_sees_and_opens_own_wali_kelas_rapor(): void
@@ -188,13 +185,12 @@ class AuthAndRoleAccessTest extends TestCase
         $this->actingAs($guruA->user)
             ->get('/kelola_rapor')
             ->assertOk()
-            ->assertDontSee('Tambah Rapor Siswa')
+            ->assertSee('+ Tambah Tahun Ajaran Baru')
             ->assertSee('+ Tambah Rapor')
             ->assertSee($siswaA->user->name)
             ->assertSee($raporA->slug)
             ->assertSee('2026/2027')
             ->assertSee('Kelas 4')
-            ->assertDontSee($siswaB->user->name)
             ->assertDontSee($raporB->slug)
             ->assertDontSee('2028/2029')
             ->assertDontSee('Kelas 5');
@@ -203,7 +199,7 @@ class AuthAndRoleAccessTest extends TestCase
         $this->actingAs($guruA->user)->get('/rapor/'.$raporB->slug)->assertForbidden();
     }
 
-    public function test_guru_cannot_create_rapor_for_class_or_student_outside_perwalian(): void
+    public function test_guru_cannot_create_rapor_for_class_or_student_registered_with_other_wali_in_same_year(): void
     {
         $guruA = Guru::factory()->create();
         $guruB = Guru::factory()->create();
@@ -218,6 +214,15 @@ class AuthAndRoleAccessTest extends TestCase
             'semester' => 'Ganjil',
         ]);
 
+        // Siswa2 sudah berada di kelas Guru B pada tahun ajaran 2026/2027.
+        Rapor::factory()->create([
+            'id_siswa' => $siswa2->id_siswa,
+            'wali_id' => $guruB->id_guru,
+            'tahun_ajaran' => '2026/2027',
+            'kelas' => '5',
+            'semester' => 'Ganjil',
+        ]);
+
         // Guru B tidak boleh menambah rapor pada tahun ajaran & kelas yang sudah diwalikan Guru A.
         $this->actingAs($guruB->user)
             ->post('/kelola_rapor', [
@@ -225,29 +230,40 @@ class AuthAndRoleAccessTest extends TestCase
                 'tahun_ajaran' => '2026/2027',
                 'kelas' => '4',
                 'semester' => 'Genap',
-                'nilai' => 85,
+                'nilai' => Rapor::nilaiDefault(85),
             ])
             ->assertSessionHasErrors('kelas');
 
-        // Guru A tidak boleh menambah rapor untuk siswa yang belum ditempatkan di kelas perwaliannya.
+        // Guru A tidak boleh mengambil siswa2 yang sudah masuk kelas Guru B pada tahun ajaran yang sama.
         $this->actingAs($guruA->user)
             ->post('/kelola_rapor', [
                 'id_siswa' => $siswa2->id_siswa,
                 'tahun_ajaran' => '2026/2027',
                 'kelas' => '4',
                 'semester' => 'Genap',
-                'nilai' => 85,
+                'nilai' => Rapor::nilaiDefault(85),
             ])
             ->assertSessionHasErrors('id_siswa');
 
-        // Guru A boleh menambah semester Genap untuk siswa perwaliannya sendiri.
+        // Pada tahun ajaran baru (2027/2028), Guru A boleh memilih siswa2 untuk masuk ke kelasnya.
+        $this->actingAs($guruA->user)
+            ->post('/kelola_rapor', [
+                'id_siswa' => $siswa2->id_siswa,
+                'tahun_ajaran' => '2027/2028',
+                'kelas' => '4',
+                'semester' => 'Ganjil',
+                'nilai' => Rapor::nilaiDefault(88),
+            ])
+            ->assertRedirect('/kelola_rapor');
+
+        // Guru A boleh menambah semester Genap untuk siswa1 di tahun ajaran 2026/2027.
         $this->actingAs($guruA->user)
             ->post('/kelola_rapor', [
                 'id_siswa' => $siswa1->id_siswa,
                 'tahun_ajaran' => '2026/2027',
                 'kelas' => '4',
                 'semester' => 'Genap',
-                'nilai' => 90,
+                'nilai' => Rapor::nilaiDefault(90),
             ])
             ->assertRedirect('/kelola_rapor');
 
@@ -258,7 +274,7 @@ class AuthAndRoleAccessTest extends TestCase
                 'tahun_ajaran' => '2026/2027',
                 'kelas' => '4',
                 'semester' => 'Genap',
-                'nilai' => 91,
+                'nilai' => Rapor::nilaiDefault(91),
             ])
             ->assertSessionHasErrors('semester');
     }
@@ -269,13 +285,16 @@ class AuthAndRoleAccessTest extends TestCase
         $guruB = Guru::factory()->create();
         $rapor = Rapor::factory()->create([
             'wali_id' => $guruA->id_guru,
-            'nilai' => 80,
+            'nilai' => Rapor::nilaiDefault(80),
             'is_validated' => false,
         ]);
 
-        // Guru lain tidak boleh mengubah nilai, memvalidasi, atau menghapus rapor milik Guru A.
+        // Guru lain tidak boleh membuka edit nilai, mengubah nilai, memvalidasi, atau menghapus rapor milik Guru A.
         $this->actingAs($guruB->user)
-            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => 95])
+            ->get('/kelola_rapor/'.$rapor->id.'/nilai/edit')
+            ->assertForbidden();
+        $this->actingAs($guruB->user)
+            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => Rapor::nilaiDefault(95)])
             ->assertForbidden();
         $this->actingAs($guruB->user)
             ->post('/kelola_rapor/'.$rapor->id.'/validasi')
@@ -284,12 +303,33 @@ class AuthAndRoleAccessTest extends TestCase
             ->delete('/kelola_rapor/'.$rapor->id)
             ->assertForbidden();
 
-        // Guru A bisa mengubah nilai sebelum divalidasi.
+        // Guru A bisa membuka halaman edit nilai dan memperbarui nilai sebelum divalidasi.
         $this->actingAs($guruA->user)
-            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => 88])
+            ->get('/kelola_rapor/'.$rapor->id.'/nilai/edit')
+            ->assertOk()
+            ->assertSeeInOrder(array_values(Rapor::DAFTAR_MAPEL));
+
+        // Kirim urutan key terbalik untuk memastikan urutan tersimpan tetap mengikuti DAFTAR_MAPEL.
+        $nilaiBaru = [
+            'pjok' => 91,
+            'seni_budaya' => 89,
+            'bahasa_inggris' => 87,
+            'ips' => 86,
+            'ipa' => 85,
+            'matematika' => 90,
+            'bahasa_indonesia' => 88,
+            'ppkn' => 84,
+            'agama' => 92,
+        ];
+
+        $this->actingAs($guruA->user)
+            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => $nilaiBaru])
             ->assertRedirect('/kelola_rapor');
 
-        $this->assertSame(88.0, (float) $rapor->fresh()->nilai);
+        $raporTerbaru = $rapor->fresh();
+        $this->assertSame(array_keys(Rapor::DAFTAR_MAPEL), array_keys($raporTerbaru->nilai));
+        $this->assertSame(92.0, (float) $raporTerbaru->nilai['agama']);
+        $this->assertSame(91.0, (float) $raporTerbaru->nilai['pjok']);
 
         // Guru A memvalidasi rapor -> is_validated menjadi true.
         $this->actingAs($guruA->user)
@@ -305,7 +345,10 @@ class AuthAndRoleAccessTest extends TestCase
             ->assertSee('Tervalidasi');
 
         $this->actingAs($guruA->user)
-            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => 99])
+            ->get('/kelola_rapor/'.$rapor->id.'/nilai/edit')
+            ->assertForbidden();
+        $this->actingAs($guruA->user)
+            ->put('/kelola_rapor/'.$rapor->id.'/nilai', ['nilai' => Rapor::nilaiDefault(99)])
             ->assertForbidden();
         $this->actingAs($guruA->user)
             ->delete('/kelola_rapor/'.$rapor->id)
@@ -366,6 +409,13 @@ class AuthAndRoleAccessTest extends TestCase
 
         $this->assertSame($guruB->id_guru, $raporGanjil->fresh()->wali_id);
         $this->assertSame($guruB->id_guru, $raporGenap->fresh()->wali_id);
+
+        // Halaman kelola_penempatan mendukung filter tahun ajaran & kelas.
+        $this->actingAs($admin)
+            ->get('/kelola_penempatan?tahun_ajaran=2026%2F2027&kelas=4')
+            ->assertOk()
+            ->assertSee($siswa->user->name)
+            ->assertSee('Kelas 4 - Ganjil');
     }
 
     public function test_admin_can_create_update_and_delete_users(): void

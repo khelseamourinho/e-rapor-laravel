@@ -26,6 +26,15 @@ class RaporFactory extends Factory
         $tahunAwal = 2026 + ($kelas - 1);
         $tahunAkhir = $tahunAwal + 1;
 
+        $nilai = [];
+        $nilaiDasar = fake()->numberBetween(68, 91);
+
+        foreach (array_keys(Rapor::DAFTAR_MAPEL) as $kode) {
+            $variasi = fake()->randomElement([-8, -5.5, -3, -1.5, 0, 1.5, 3, 5.5, 8]);
+            $skor = max(60.0, min(99.0, $nilaiDasar + $variasi));
+            $nilai[$kode] = round($skor * 2) / 2;
+        }
+
         return [
             'slug' => Str::slug("rapor-kelas-{$kelas}-semester-{$semester}-".fake()->unique()->numerify('###')),
             'tahun_ajaran' => "{$tahunAwal}/{$tahunAkhir}",
@@ -33,7 +42,7 @@ class RaporFactory extends Factory
             'id_siswa' => Siswa::factory(),
             'wali_id' => Guru::factory(),
             'semester' => $semester,
-            'nilai' => fake()->numberBetween(75, 98),
+            'nilai' => Rapor::susunNilai($nilai),
             'is_validated' => false,
         ];
     }

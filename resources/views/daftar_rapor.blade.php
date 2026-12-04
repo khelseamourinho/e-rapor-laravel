@@ -8,7 +8,7 @@
                 <p class="my-4 font-light">Kelas : {{ $rapor['kelas'] }}</p>
                 <p class="my-4 font-light">Siswa : {{ $rapor->siswa->user->name }} ({{ $rapor->siswa->nisn }})</p>
                 <p class="my-4 font-light">Wali Kelas : {{ $rapor->wali->user->name }}</p>
-                <p>Semester {{ $rapor['semester'] }} | {{ $rapor->created_at->format('j F Y') }}</p>
+                <p>Semester {{ $rapor['semester'] }}</p>
                 <a href="{{ route('rapor.show', $rapor['slug']) }}" class="font-medium text-blue-500 hover:underline">Detail rapor &raquo;</a>
             </div>
         </article>

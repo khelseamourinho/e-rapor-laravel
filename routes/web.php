@@ -30,7 +30,9 @@ Route::middleware(['auth', 'role:siswa,guru'])->group(function (): void {
 // Halaman khusus guru: kelola rapor siswa perwalian.
 Route::middleware(['auth', 'role:guru'])->group(function (): void {
     Route::get('/kelola_rapor', [RaporController::class, 'kelolaRapor'])->name('kelola_rapor.index');
+    Route::get('/kelola_rapor/tambah', [RaporController::class, 'create'])->name('kelola_rapor.create');
     Route::post('/kelola_rapor', [RaporController::class, 'store'])->name('kelola_rapor.store');
+    Route::get('/kelola_rapor/{rapor}/nilai/edit', [RaporController::class, 'editNilai'])->name('kelola_rapor.edit_nilai');
     Route::put('/kelola_rapor/{rapor}/nilai', [RaporController::class, 'updateNilai'])->name('kelola_rapor.update_nilai');
     Route::post('/kelola_rapor/{rapor}/validasi', [RaporController::class, 'validasi'])->name('kelola_rapor.validasi');
     Route::delete('/kelola_rapor/{rapor}', [RaporController::class, 'destroy'])->name('kelola_rapor.destroy');

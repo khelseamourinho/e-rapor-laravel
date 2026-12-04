@@ -95,12 +95,44 @@ class GuruSiswaIntegrationTest extends TestCase
             ->get('/daftar_rapor')
             ->assertStatus(200)
             ->assertSee($rapor->wali->user->name)
-            ->assertSee($rapor->siswa->user->name);
+            ->assertSee($rapor->siswa->user->name)
+            ->assertSee('Semester '.$rapor->semester)
+            ->assertDontSee('Semester '.$rapor->semester.' |');
 
         $this->actingAs($rapor->siswa->user)
             ->get('/rapor/'.$rapor->slug)
             ->assertStatus(200)
             ->assertSee($rapor->wali->user->name)
-            ->assertSee($rapor->siswa->user->name);
+            ->assertSee($rapor->siswa->user->name)
+            ->assertSeeInOrder(array_values(Rapor::DAFTAR_MAPEL));
+    }
+
+    public function test_seeded_rapor_nilai_are_varied_and_within_valid_range(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $semuaRapor = Rapor::all();
+        $this->assertCount(180, $semuaRapor);
+
+        foreach ($semuaRapor as $rapor) {
+            $this->assertSame(array_keys(Rapor::DAFTAR_MAPEL), array_keys($rapor->nilai));
+
+            $skorUnik = [];
+            foreach ($rapor->nilai as $nilaiMapel) {
+                $this->assertGreaterThanOrEqual(60, $nilaiMapel);
+                $this->assertLessThanOrEqual(100, $nilaiMapel);
+                $skorUnik[(string) $nilaiMapel] = true;
+            }
+
+            $this->assertGreaterThanOrEqual(3, count($skorUnik));
+        }
+
+        $rataRataAktif = Rapor::where('tahun_ajaran', '2026/2027')
+            ->get()
+            ->map(fn (Rapor $rapor): float => $rapor->rataRataNilai());
+
+        $this->assertLessThan(78.0, $rataRataAktif->min());
+        $this->assertGreaterThan(86.0, $rataRataAktif->max());
+        $this->assertGreaterThanOrEqual(10, $rataRataAktif->map(fn (float $avg): string => (string) $avg)->unique()->count());
     }
 }
